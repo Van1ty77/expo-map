@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Map from '@/components/Map';
 import MarkerList from '@/components/MarkerList';
 import { Colors } from '@/constants/Colors';
-import { useMarkers } from '@/contexts/MarkersContext';
+import { useDatabase } from '@/contexts/DatabaseContext';
 import type { LatLng, Marker } from '@/types';
 
 const DEFAULT_REGION = {
@@ -21,7 +21,7 @@ const PANEL_HEIGHT = 96;
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { markers, addMarker, deleteMarker, isLoading, error, clearError } = useMarkers();
+  const { markers, addMarker, deleteMarker, isLoading, error, clearError } = useDatabase();
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const handleLongPress = useCallback(

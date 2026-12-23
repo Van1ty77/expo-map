@@ -5,13 +5,13 @@ import * as ImagePicker from 'expo-image-picker';
 
 import ImageList from '@/components/ImageList';
 import { Colors } from '@/constants/Colors';
-import { useMarkers } from '@/contexts/MarkersContext';
+import { useDatabase } from '@/contexts/DatabaseContext';
 import type { MarkerImage } from '@/types';
 
 export default function MarkerDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
-  const { markers, images, addImage, deleteImage, deleteMarker, isLoading } = useMarkers();
+  const { markers, images, addImage, deleteImage, deleteMarker, isLoading } = useDatabase();
   const [isPicking, setIsPicking] = useState(false);
 
   const markerId = useMemo(() => {
