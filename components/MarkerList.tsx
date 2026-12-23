@@ -41,10 +41,13 @@ export default function MarkerList({ markers, selectedId = null, onSelect, onDel
         renderItem={({ item }) => (
           <View style={[styles.card, item.id === selectedId && styles.cardSelected]}>
             <Pressable onPress={() => onSelect?.(item)} style={styles.cardBody}>
-              <Text style={styles.title}>#{item.id}</Text>
-              <Text style={styles.coordinates}>
-                {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
-              </Text>
+              <View style={[styles.dot, { backgroundColor: item.color }]} />
+              <View>
+                <Text style={styles.title}>#{item.id}</Text>
+                <Text style={styles.coordinates}>
+                  {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
+                </Text>
+              </View>
             </Pressable>
             {onDelete ? (
               <Pressable
@@ -99,6 +102,14 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     paddingRight: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
   },
   title: {
     fontSize: 15,

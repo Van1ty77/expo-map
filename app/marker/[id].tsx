@@ -1,18 +1,20 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 
 import ImageList from '@/components/ImageList';
 import { Colors } from '@/constants/Colors';
 import { useDatabase } from '@/contexts/DatabaseContext';
+import { MARKER_COLORS } from '@/database/schema';
 import { getErrorMessage } from '@/utils';
 import type { MarkerDetailsParams, MarkerImage } from '@/types';
 
 export default function MarkerDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<MarkerDetailsParams>();
-  const { markers, images, addImage, deleteImage, deleteMarker, isLoading } = useDatabase();
+  const { markers, images, addImage, deleteImage, deleteMarker, updateMarkerColor, isLoading } =
+    useDatabase();
   const [isPicking, setIsPicking] = useState(false);
 
   const markerId = Number(params.id);
@@ -72,6 +74,26 @@ export default function MarkerDetailsScreen() {
     [deleteImage],
   );
 
+  const handleChangeColor = useCallback(
+    (color: string) => {
+      if (!marker) {
+        return;
+      }
+      updateMarkerColor(marker.id, color).catch((e) =>
+        Alert.alert('Не удалось поменять цвет', getErrorMessage(e)),
+      );
+    },
+    [marker, updateMarkerColor],
+  );
+
+  const goToMap = useCallback(() => {
+    try {
+      router.dismissTo('/');
+    } catch (e) {
+      Alert.alert('Ошибка навигации', getErrorMessage(e, 'Не удалось вернуться к карте.'));
+    }
+  }, [router]);
+
   const handleDeleteMarker = useCallback(() => {
     Alert.alert('Удалить метку?', 'Метка и все её изображения будут удалены.', [
       { text: 'Отмена', style: 'cancel' },
@@ -80,12 +102,12 @@ export default function MarkerDetailsScreen() {
         style: 'destructive',
         onPress: () => {
           deleteMarker(markerId)
-            .then(() => router.dismissTo('/'))
+            .then(() => goToMap())
             .catch((e) => Alert.alert('Не удалось удалить метку', getErrorMessage(e)));
         },
       },
     ]);
-  }, [deleteMarker, markerId, router]);
+  }, [deleteMarker, markerId, goToMap]);
 
   // База ещё открывается — показываем загрузку, а не «метка не найдена».
   if (isLoading && markers.length === 0) {
@@ -103,7 +125,7 @@ export default function MarkerDetailsScreen() {
         <Text style={styles.notFoundText}>
           Метка с идентификатором «{params.id ?? ''}» не существует или была удалена.
         </Text>
-        <Text style={styles.link} onPress={() => router.dismissTo('/')}>
+        <Text style={styles.link} onPress={goToMap}>
           Вернуться к карте
         </Text>
       </View>
@@ -123,12 +145,28 @@ export default function MarkerDetailsScreen() {
       </View>
 
       <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Цвет метки</Text>
+        <View style={styles.palette}>
+          {MARKER_COLORS.map((color) => (
+            <Pressable
+              key={color}
+              style={[styles.swatch, { backgroundColor: color }]}
+              onPress={() => handleChangeColor(color)}
+              accessibilityLabel={`Цвет ${color}`}>
+              {color === marker.color ? <View style={styles.swatchMark} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
         <Text style={styles.sectionTitle}>Изображения</Text>
         <ImageList
           images={markerImages}
           onAddImage={handleAddImage}
           onDeleteImage={handleDeleteImage}
           isBusy={isPicking || isLoading}
+          isAdding={isPicking}
         />
       </View>
 
@@ -176,6 +214,26 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  palette: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  swatch: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  swatchMark: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
   },
   dangerLink: {
     color: Colors.danger,

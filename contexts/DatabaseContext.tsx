@@ -19,6 +19,7 @@ import {
   insertImage,
   insertMarker,
   log,
+  updateMarkerColor as updateMarkerColorById,
 } from '@/database/operations';
 import { LATEST_SCHEMA_VERSION, migrations } from '@/database/migrations';
 import { DATABASE_NAME } from '@/database/schema';
@@ -43,7 +44,9 @@ export interface DatabaseContextValue {
   /** Последняя ошибка. */
   error: Error | null;
   /** Создаёт маркер и возвращает его id. */
-  addMarker: (latitude: number, longitude: number) => Promise<number>;
+  addMarker: (latitude: number, longitude: number, color?: string) => Promise<number>;
+  /** Меняет цвет маркера. */
+  updateMarkerColor: (id: number, color: string) => Promise<void>;
   /** Удаляет маркер вместе с изображениями. */
   deleteMarker: (id: number) => Promise<void>;
   /** Прикрепляет изображение к маркеру. */
@@ -56,6 +59,8 @@ export interface DatabaseContextValue {
   getMarkerImages: (markerId: number) => Promise<MarkerImage[]>;
   /** Перечитывает данные из базы. */
   refresh: () => Promise<void>;
+  /** Повторяет открытие базы — помогает, если в первый раз не получилось. */
+  retryInit: () => Promise<void>;
   /** Сбрасывает сохранённую ошибку. */
   clearError: () => void;
 }
@@ -87,16 +92,20 @@ async function applyMigrations(db: SQLiteDatabase): Promise<void> {
 
   const pending = migrations.filter((migration) => migration.version > currentVersion);
   for (const migration of pending) {
+    // Версия схемы меняется в той же транзакции, что и сама миграция.
+    // Иначе при падении между COMMIT и PRAGMA миграция повторилась бы
+    // и упала с "duplicate column name".
     await db.withTransactionAsync(async () => {
       await db.execAsync(migration.statements);
+      await db.execAsync(`PRAGMA user_version = ${migration.version}`);
     });
-    await db.execAsync(`PRAGMA user_version = ${migration.version}`);
     log(`миграция применена: ${migration.name}`);
   }
 }
 
 export function DatabaseProvider({ children }: { children: ReactNode }) {
   const dbRef = useRef<SQLiteDatabase | null>(null);
+  const mountedRef = useRef(true);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [images, setImages] = useState<MarkerImage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -116,53 +125,47 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
     setImages(nextImages);
   }, [requireDb]);
 
-  useEffect(() => {
-    let cancelled = false;
+  /** Открывает базу, применяет миграции и читает данные. */
+  const start = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const db = await openDatabaseAsync(DATABASE_NAME);
+      // Внешние ключи включаем сразу и вне транзакции: pragma внутри
+      // транзакции не действует, а без него не работает ON DELETE CASCADE.
+      await db.execAsync('PRAGMA foreign_keys = ON;');
+      await applyMigrations(db);
 
-    const init = async () => {
-      try {
-        const db = await openDatabaseAsync(DATABASE_NAME);
-        // Внешние ключи включаем сразу и вне транзакции: pragma внутри
-        // транзакции не действует, а без него не работает ON DELETE CASCADE.
-        await db.execAsync('PRAGMA foreign_keys = ON;');
-        await applyMigrations(db);
-        if (cancelled) {
-          await db.closeAsync();
-          return;
-        }
-        dbRef.current = db;
-
-        const { markers: nextMarkers, images: nextImages } = await loadAll(db);
-        if (cancelled) {
-          return;
-        }
-        setMarkers(nextMarkers);
-        setImages(nextImages);
-        log('база данных готова', { markers: nextMarkers.length, images: nextImages.length });
-      } catch (e) {
-        const normalized = e instanceof Error ? e : new Error(String(e));
-        log('ошибка инициализации базы данных', normalized.message);
-        if (!cancelled) {
-          setError(normalized);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+      if (!mountedRef.current) {
+        await db.closeAsync();
+        return;
       }
-    };
+      dbRef.current = db;
 
-    init();
+      const { markers: nextMarkers, images: nextImages } = await loadAll(db);
+      setMarkers(nextMarkers);
+      setImages(nextImages);
+      log('база данных готова', { markers: nextMarkers.length, images: nextImages.length });
+    } catch (e) {
+      const normalized = e instanceof Error ? e : new Error(String(e));
+      log('ошибка инициализации базы данных', normalized.message);
+      setError(normalized);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    start();
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
       const db = dbRef.current;
       dbRef.current = null;
-      if (db) {
-        db.closeAsync().catch((e) => log('не удалось закрыть базу данных', e));
-      }
+      db?.closeAsync().catch((e) => log('не удалось закрыть базу данных', e));
     };
-  }, []);
+  }, [start]);
 
   const run = useCallback(
     async <T,>(operation: () => Promise<T>): Promise<T> => {
@@ -184,8 +187,13 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
   );
 
   const addMarker = useCallback(
-    (latitude: number, longitude: number) =>
-      run(async () => insertMarker(requireDb(), latitude, longitude)),
+    (latitude: number, longitude: number, color?: string) =>
+      run(async () => insertMarker(requireDb(), latitude, longitude, color)),
+    [requireDb, run],
+  );
+
+  const updateMarkerColor = useCallback(
+    (id: number, color: string) => run(async () => updateMarkerColorById(requireDb(), id, color)),
     [requireDb, run],
   );
 
@@ -221,12 +229,14 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
       isLoading,
       error,
       addMarker,
+      updateMarkerColor,
       deleteMarker,
       addImage,
       deleteImage,
       getMarkers: getMarkersList,
       getMarkerImages: getMarkerImagesList,
       refresh,
+      retryInit: start,
       clearError,
     }),
     [
@@ -235,12 +245,14 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
       isLoading,
       error,
       addMarker,
+      updateMarkerColor,
       deleteMarker,
       addImage,
       deleteImage,
       getMarkersList,
       getMarkerImagesList,
       refresh,
+      start,
       clearError,
     ],
   );

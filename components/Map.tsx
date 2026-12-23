@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker as MapMarker, type LongPressEvent, type Region } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/Colors';
 import type { LatLng, Marker as MarkerModel } from '@/types';
@@ -16,10 +17,15 @@ type Props = {
   onMapLongPress?: (coordinate: LatLng) => void;
   /** Нажатие по маркеру — открытие экрана деталей. */
   onMarkerPress?: (id: number) => void;
+  /** Высота панели снизу — кнопка «к текущей позиции» должна быть над ней. */
+  bottomOffset?: number;
 };
 
 /** Через сколько миллисекунд считаем, что карта не загрузилась. */
 const LOAD_TIMEOUT_MS = 15_000;
+
+/** Насколько приблизить карту, когда показываем текущую позицию. */
+const FOCUS_DELTA = 0.01;
 
 /**
  * Обёртка над `react-native-maps`.
@@ -33,7 +39,10 @@ export default function Map({
   initialRegion,
   onMapLongPress,
   onMarkerPress,
+  bottomOffset = 0,
 }: Props) {
+  const mapRef = useRef<MapView>(null);
+  const insets = useSafeAreaInsets();
   const [isReady, setIsReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
@@ -57,9 +66,25 @@ export default function Map({
     return () => clearTimeout(timer);
   }, [isReady]);
 
+  const focusUserLocation = useCallback(() => {
+    if (!userLocation) {
+      return;
+    }
+    mapRef.current?.animateToRegion(
+      {
+        latitude: userLocation.latitude,
+        longitude: userLocation.longitude,
+        latitudeDelta: FOCUS_DELTA,
+        longitudeDelta: FOCUS_DELTA,
+      },
+      300,
+    );
+  }, [userLocation]);
+
   return (
     <View style={styles.container}>
       <MapView
+        ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
         onMapReady={() => {
@@ -80,6 +105,7 @@ export default function Map({
             coordinate={{ latitude: marker.latitude, longitude: marker.longitude }}
             title={`Метка #${marker.id}`}
             description={`${marker.latitude.toFixed(5)}, ${marker.longitude.toFixed(5)}`}
+            pinColor={marker.color}
             onPress={() => onMarkerPress?.(marker.id)}
           />
         ))}
@@ -102,9 +128,20 @@ export default function Map({
       ) : null}
 
       {mapError ? (
-        <View style={styles.errorBox} pointerEvents="none">
+        <View style={[styles.errorBox, { top: insets.top + 56 }]} pointerEvents="none">
           <Text style={styles.errorText}>{mapError}</Text>
         </View>
+      ) : null}
+
+      {userLocation ? (
+        <Pressable
+          style={[styles.myLocationButton, { bottom: bottomOffset + 16 }]}
+          onPress={focusUserLocation}
+          accessibilityLabel="Перейти к текущей позиции">
+          <View style={styles.myLocationIcon}>
+            <View style={styles.myLocationDot} />
+          </View>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -138,7 +175,6 @@ const styles = StyleSheet.create({
   },
   errorBox: {
     position: 'absolute',
-    top: 48,
     left: 16,
     right: 16,
     padding: 12,
@@ -148,5 +184,37 @@ const styles = StyleSheet.create({
   errorText: {
     color: '#fff',
     fontSize: 14,
+  },
+  myLocationButton: {
+    position: 'absolute',
+    right: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  myLocationIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 3,
+    borderColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  myLocationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.accent,
   },
 });

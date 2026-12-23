@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,16 +19,18 @@ const DEFAULT_REGION = {
   longitudeDelta: 0.05,
 };
 
-const PANEL_HEIGHT = 96;
-
 /** Текст подсказки над картой. */
 function getHintText(
   isLoading: boolean,
   hasLocation: boolean,
+  locationFailed: boolean,
   notificationsEnabled: boolean | null,
 ): string {
   if (isLoading) {
     return 'Сохранение…';
+  }
+  if (locationFailed) {
+    return 'Не удалось определить местоположение';
   }
   if (notificationsEnabled === false) {
     return 'Уведомления отключены — разрешите их в настройках';
@@ -42,10 +44,12 @@ function getHintText(
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { markers, addMarker, deleteMarker, isLoading, error, clearError } = useDatabase();
-  const { location, errorMsg: locationError } = useUserLocation();
+  const { markers, addMarker, deleteMarker, isLoading, error, clearError, retryInit } =
+    useDatabase();
+  const { location, errorMsg: locationError, retry: retryLocation } = useUserLocation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean | null>(null);
+  const [panelHeight, setPanelHeight] = useState(0);
 
   // Разрешение на уведомления запрашивается один раз при запуске экрана.
   useEffect(() => {
@@ -59,16 +63,21 @@ export default function MapScreen() {
   }, []);
 
   // Каждый новый отсчёт координат — повод проверить близость к меткам.
+  // Проверяем только если уведомления разрешены, иначе их не показать.
   useEffect(() => {
+    if (!location || !notificationsEnabled) {
+      return;
+    }
     checkProximity(location, markers).catch((e) => {
       if (__DEV__) {
         console.log('[notifications] ошибка проверки близости', e);
       }
     });
-  }, [location, markers]);
+  }, [location, markers, notificationsEnabled]);
 
   const openMarker = useCallback(
     (id: number) => {
+      setSelectedId(id);
       try {
         router.push(`/marker/${id}`);
       } catch (e) {
@@ -92,7 +101,6 @@ export default function MapScreen() {
 
   const handleSelectFromList = useCallback(
     (marker: Marker) => {
-      setSelectedId(marker.id);
       openMarker(marker.id);
     },
     [openMarker],
@@ -116,11 +124,16 @@ export default function MapScreen() {
     [deleteMarker],
   );
 
+  const handlePanelLayout = useCallback((event: LayoutChangeEvent) => {
+    setPanelHeight(event.nativeEvent.layout.height);
+  }, []);
+
   const userLocation = location
     ? { latitude: location.coords.latitude, longitude: location.coords.longitude }
     : null;
 
   const errorMessage = locationError ?? error?.message ?? null;
+  const onRetry = locationError ? retryLocation : error ? retryInit : undefined;
 
   return (
     <View style={styles.container}>
@@ -130,19 +143,25 @@ export default function MapScreen() {
         initialRegion={DEFAULT_REGION}
         onMapLongPress={handleLongPress}
         onMarkerPress={openMarker}
+        bottomOffset={panelHeight}
       />
 
       <View style={[styles.hint, { top: insets.top + 12 }]} pointerEvents="none">
         <Text style={styles.hintText}>
-          {getHintText(isLoading, location !== null, notificationsEnabled)}
+          {getHintText(isLoading, location !== null, locationError !== null, notificationsEnabled)}
         </Text>
       </View>
 
       {errorMessage ? (
-        <View style={[styles.errorBanner, { bottom: PANEL_HEIGHT + 12 }]}>
+        <View style={[styles.errorBanner, { bottom: panelHeight + 12 }]}>
           <Text style={styles.errorText} numberOfLines={2}>
             {errorMessage}
           </Text>
+          {onRetry ? (
+            <Text style={styles.retryText} onPress={onRetry}>
+              Повторить
+            </Text>
+          ) : null}
           {error ? (
             <Text style={styles.errorClose} onPress={clearError}>
               ✕
@@ -151,7 +170,9 @@ export default function MapScreen() {
         </View>
       ) : null}
 
-      <View style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View
+        style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 8) }]}
+        onLayout={handlePanelLayout}>
         <MarkerList
           markers={markers}
           selectedId={selectedId}
@@ -197,6 +218,12 @@ const styles = StyleSheet.create({
     flex: 1,
     color: '#fff',
     fontSize: 13,
+  },
+  retryText: {
+    color: '#ffd33d',
+    fontSize: 13,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   errorClose: {
     color: '#fff',

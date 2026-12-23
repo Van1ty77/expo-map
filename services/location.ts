@@ -42,6 +42,11 @@ const EARTH_RADIUS_METERS = 6_371_000;
  * пользователю понятное сообщение.
  */
 export async function requestLocationPermissions(): Promise<void> {
+  const servicesEnabled = await Location.hasServicesEnabledAsync();
+  if (!servicesEnabled) {
+    throw new Error('Службы геолокации выключены. Включите их в настройках устройства.');
+  }
+
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') {
     throw new Error('Доступ к местоположению не разрешён');

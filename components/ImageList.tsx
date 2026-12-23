@@ -12,6 +12,8 @@ type Props = {
   onDeleteImage?: (image: MarkerImage) => void;
   /** Блокирует кнопки во время длительной операции. */
   isBusy?: boolean;
+  /** Идёт именно выбор файла — для подписи на кнопке. */
+  isAdding?: boolean;
 };
 
 /**
@@ -20,7 +22,13 @@ type Props = {
  * Кнопка «Добавить изображение» вызывает системный диалог выбора
  * файла; обработка ошибок пикера выполняется на экране деталей.
  */
-export default function ImageList({ images, onAddImage, onDeleteImage, isBusy = false }: Props) {
+export default function ImageList({
+  images,
+  onAddImage,
+  onDeleteImage,
+  isBusy = false,
+  isAdding = false,
+}: Props) {
   return (
     <View style={styles.container}>
       <Pressable
@@ -28,7 +36,7 @@ export default function ImageList({ images, onAddImage, onDeleteImage, isBusy = 
         onPress={onAddImage}
         disabled={isBusy || !onAddImage}>
         <Text style={styles.addButtonText}>
-          {isBusy ? 'Добавление…' : '+ Добавить изображение'}
+          {isAdding ? 'Добавление…' : '+ Добавить изображение'}
         </Text>
       </Pressable>
 
@@ -92,7 +100,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   cell: {
-    flex: 1,
+    // Фиксированная ширина: при flex: 1 последний ряд из одной-двух фотографий
+    // растянулся бы на всю ширину экрана.
+    width: '31%',
     aspectRatio: 1,
     marginBottom: 8,
   },

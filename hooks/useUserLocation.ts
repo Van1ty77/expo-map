@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as Location from 'expo-location';
 
 import {
@@ -7,15 +7,21 @@ import {
   type LocationState,
 } from '@/services/location';
 
+export interface UseUserLocationResult extends LocationState {
+  /** Повторить запрос разрешения и подписку на местоположение. */
+  retry: () => void;
+}
+
 /**
  * Отслеживает местоположение пользователя, пока компонент смонтирован.
  *
  * Подписка снимается при размонтировании — иначе GPS-сенсор продолжал бы
  * работать в фоне и разряжать батарею.
  */
-export function useUserLocation(): LocationState {
+export function useUserLocation(): UseUserLocationResult {
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +59,10 @@ export function useUserLocation(): LocationState {
       cancelled = true;
       subscription?.remove();
     };
-  }, []);
+  }, [attempt]);
 
-  return { location, errorMsg };
+  // Повторная попытка: пользователь мог включить геолокацию в настройках.
+  const retry = useCallback(() => setAttempt((current) => current + 1), []);
+
+  return { location, errorMsg, retry };
 }

@@ -1,6 +1,8 @@
 import { Link, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Colors } from '@/constants/Colors';
+
 export default function NotFoundScreen() {
   return (
     <>
@@ -29,7 +31,7 @@ const styles = StyleSheet.create({
   },
   link: {
     fontSize: 16,
-    color: '#2f78ef',
+    color: Colors.accent,
     textDecorationLine: 'underline',
   },
 });

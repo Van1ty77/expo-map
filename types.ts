@@ -13,6 +13,8 @@ export interface LatLng {
 /** Маркер, сохранённый пользователем на карте. */
 export interface Marker extends LatLng {
   id: number;
+  /** Цвет метки на карте. */
+  color: string;
   createdAt: string;
 }
 

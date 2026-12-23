@@ -40,11 +40,12 @@ export class NotificationManager {
 
     // Запись ставим до await: иначе два параллельных вызова успеют пройти
     // проверку выше и покажут дубликат.
-    this.activeNotifications.set(marker.id, {
+    const reservation: ActiveNotification = {
       markerId: marker.id,
       notificationId: '',
       timestamp: Date.now(),
-    });
+    };
+    this.activeNotifications.set(marker.id, reservation);
 
     try {
       const notificationId = await Notifications.scheduleNotificationAsync({
@@ -55,13 +56,22 @@ export class NotificationManager {
         },
         trigger: null, // показать немедленно
       });
+
+      if (this.activeNotifications.get(marker.id) !== reservation) {
+        // Пока мы показывали уведомление, метку убрали из зоны — оно уже не нужно.
+        await Notifications.dismissNotificationAsync(notificationId).catch(() => {});
+        return;
+      }
+
       this.activeNotifications.set(marker.id, {
         markerId: marker.id,
         notificationId,
         timestamp: Date.now(),
       });
     } catch (e) {
-      this.activeNotifications.delete(marker.id);
+      if (this.activeNotifications.get(marker.id) === reservation) {
+        this.activeNotifications.delete(marker.id);
+      }
       throw e;
     }
   }
@@ -72,10 +82,12 @@ export class NotificationManager {
     if (!notification) {
       return;
     }
-    try {
-      await Notifications.dismissNotificationAsync(notification.notificationId);
-    } catch {
-      // Уведомление могло быть уже закрыто пользователем — это не ошибка.
+    if (notification.notificationId) {
+      try {
+        await Notifications.dismissNotificationAsync(notification.notificationId);
+      } catch {
+        // Уведомление могло быть уже закрыто пользователем — это не ошибка.
+      }
     }
     this.activeNotifications.delete(markerId);
   }
