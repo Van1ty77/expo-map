@@ -38,20 +38,32 @@ export class NotificationManager {
       return;
     }
 
-    const notificationId = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Вы рядом с меткой!',
-        body: `Вы находитесь рядом с сохранённой точкой #${marker.id}.`,
-        data: { markerId: marker.id },
-      },
-      trigger: null, // показать немедленно
-    });
-
+    // Запись ставим до await: иначе два параллельных вызова успеют пройти
+    // проверку выше и покажут дубликат.
     this.activeNotifications.set(marker.id, {
       markerId: marker.id,
-      notificationId,
+      notificationId: '',
       timestamp: Date.now(),
     });
+
+    try {
+      const notificationId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Вы рядом с меткой!',
+          body: `Вы находитесь рядом с сохранённой точкой #${marker.id}.`,
+          data: { markerId: marker.id },
+        },
+        trigger: null, // показать немедленно
+      });
+      this.activeNotifications.set(marker.id, {
+        markerId: marker.id,
+        notificationId,
+        timestamp: Date.now(),
+      });
+    } catch (e) {
+      this.activeNotifications.delete(marker.id);
+      throw e;
+    }
   }
 
   /** Снимает уведомление метки и забывает о нём. */
@@ -66,17 +78,6 @@ export class NotificationManager {
       // Уведомление могло быть уже закрыто пользователем — это не ошибка.
     }
     this.activeNotifications.delete(markerId);
-  }
-
-  /** Снимает все показанные уведомления. */
-  async clearAll(): Promise<void> {
-    const ids = [...this.activeNotifications.keys()];
-    await Promise.all(ids.map((id) => this.removeNotification(id)));
-  }
-
-  /** Есть ли активное уведомление по этой метке. */
-  isActive(markerId: number): boolean {
-    return this.activeNotifications.has(markerId);
   }
 
   /** Идентификаторы меток с активными уведомлениями. */
@@ -121,10 +122,18 @@ export async function requestNotificationPermissions(): Promise<boolean> {
  * - метка исчезла из списка → её уведомление тоже снимается.
  */
 export async function checkProximity(
-  userLocation: Location.LocationObject,
+  userLocation: Location.LocationObject | null,
   markers: Marker[],
-  manager: NotificationManager = notificationManager,
 ): Promise<void> {
+  // Метки, которых больше нет, — снимаем их уведомления.
+  const actualIds = new Set(markers.map((marker) => marker.id));
+  const removedIds = notificationManager.getActiveMarkerIds().filter((id) => !actualIds.has(id));
+  await Promise.all(removedIds.map((id) => notificationManager.removeNotification(id)));
+
+  if (!userLocation) {
+    return;
+  }
+
   for (const marker of markers) {
     const distance = calculateDistance(
       userLocation.coords.latitude,
@@ -134,13 +143,9 @@ export async function checkProximity(
     );
 
     if (distance <= PROXIMITY_THRESHOLD_METERS) {
-      await manager.showNotification(marker);
+      await notificationManager.showNotification(marker);
     } else {
-      await manager.removeNotification(marker.id);
+      await notificationManager.removeNotification(marker.id);
     }
   }
-
-  const actualIds = new Set(markers.map((marker) => marker.id));
-  const removedIds = manager.getActiveMarkerIds().filter((id) => !actualIds.has(id));
-  await Promise.all(removedIds.map((id) => manager.removeNotification(id)));
 }

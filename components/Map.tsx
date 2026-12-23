@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker as MapMarker, type LongPressEvent, type Region } from 'react-native-maps';
 
@@ -8,7 +8,7 @@ import type { LatLng, Marker as MarkerModel } from '@/types';
 type Props = {
   /** Все сохранённые маркеры. */
   markers: MarkerModel[];
-  /** Текущая позиция пользователя (появляется в Задании 3). */
+  /** Текущая позиция пользователя. */
   userLocation?: LatLng | null;
   /** Регион, открытый при старте приложения. */
   initialRegion?: Region;
@@ -16,9 +16,10 @@ type Props = {
   onMapLongPress?: (coordinate: LatLng) => void;
   /** Нажатие по маркеру — открытие экрана деталей. */
   onMarkerPress?: (id: number) => void;
-  /** Высота нижней панели со списком маркеров (в пикселях). */
-  bottomPanelHeight?: number;
 };
+
+/** Через сколько миллисекунд считаем, что карта не загрузилась. */
+const LOAD_TIMEOUT_MS = 15_000;
 
 /**
  * Обёртка над `react-native-maps`.
@@ -32,7 +33,6 @@ export default function Map({
   initialRegion,
   onMapLongPress,
   onMarkerPress,
-  bottomPanelHeight = 0,
 }: Props) {
   const [isReady, setIsReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -45,14 +45,28 @@ export default function Map({
     [onMapLongPress],
   );
 
+  // Если карта так и не сообщила о готовности — показываем понятное сообщение.
+  useEffect(() => {
+    if (isReady) {
+      return;
+    }
+    const timer = setTimeout(
+      () => setMapError('Карта не загрузилась. Проверьте подключение к интернету.'),
+      LOAD_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [isReady]);
+
   return (
     <View style={styles.container}>
       <MapView
         style={styles.map}
         initialRegion={initialRegion}
-        onMapReady={() => setIsReady(true)}
+        onMapReady={() => {
+          setIsReady(true);
+          setMapError(null);
+        }}
         onLongPress={handleLongPress}
-        onPress={() => setMapError(null)}
         showsUserLocation={false}
         showsMyLocationButton={false}
         showsCompass={false}
@@ -92,8 +106,6 @@ export default function Map({
           <Text style={styles.errorText}>{mapError}</Text>
         </View>
       ) : null}
-
-      {bottomPanelHeight > 0 ? <View style={{ height: bottomPanelHeight }} /> : null}
     </View>
   );
 }

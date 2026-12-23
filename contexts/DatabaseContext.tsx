@@ -18,6 +18,7 @@ import {
   getMarkers,
   insertImage,
   insertMarker,
+  log,
 } from '@/database/operations';
 import { LATEST_SCHEMA_VERSION, migrations } from '@/database/migrations';
 import { DATABASE_NAME } from '@/database/schema';
@@ -61,16 +62,28 @@ export interface DatabaseContextValue {
 
 const DatabaseContext = createContext<DatabaseContextValue | undefined>(undefined);
 
-const log = (message: string, payload?: unknown) => {
-  if (__DEV__) {
-    console.log(`[db] ${message}`, payload ?? '');
-  }
-};
+/** Читает маркеры и изображения из базы. */
+async function loadAll(db: SQLiteDatabase): Promise<{ markers: Marker[]; images: MarkerImage[] }> {
+  const [markers, images] = await Promise.all([getMarkers(db), getAllImages(db)]);
+  return { markers, images };
+}
 
-/** Применяет миграции, которых ещё нет в базе. */
+/**
+ * Применяет миграции, которых ещё нет в базе.
+ *
+ * Внешние ключи уже включены при открытии базы, поэтому `ON DELETE CASCADE`
+ * работает.
+ */
 async function applyMigrations(db: SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   const currentVersion = row?.user_version ?? 0;
+
+  if (currentVersion > LATEST_SCHEMA_VERSION) {
+    // База из более новой версии приложения — не понижаем схему молча.
+    throw new Error(
+      `Версия базы (${currentVersion}) новее, чем поддерживает приложение (${LATEST_SCHEMA_VERSION})`,
+    );
+  }
 
   const pending = migrations.filter((migration) => migration.version > currentVersion);
   for (const migration of pending) {
@@ -79,13 +92,6 @@ async function applyMigrations(db: SQLiteDatabase): Promise<void> {
     });
     await db.execAsync(`PRAGMA user_version = ${migration.version}`);
     log(`миграция применена: ${migration.name}`);
-  }
-
-  if (currentVersion > LATEST_SCHEMA_VERSION) {
-    // База из более новой версии приложения — не понижаем схему молча.
-    throw new Error(
-      `Версия базы (${currentVersion}) новее, чем поддерживает приложение (${LATEST_SCHEMA_VERSION})`,
-    );
   }
 }
 
@@ -105,8 +111,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
-    const db = requireDb();
-    const [nextMarkers, nextImages] = await Promise.all([getMarkers(db), getAllImages(db)]);
+    const { markers: nextMarkers, images: nextImages } = await loadAll(requireDb());
     setMarkers(nextMarkers);
     setImages(nextImages);
   }, [requireDb]);
@@ -117,6 +122,9 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
     const init = async () => {
       try {
         const db = await openDatabaseAsync(DATABASE_NAME);
+        // Внешние ключи включаем сразу и вне транзакции: pragma внутри
+        // транзакции не действует, а без него не работает ON DELETE CASCADE.
+        await db.execAsync('PRAGMA foreign_keys = ON;');
         await applyMigrations(db);
         if (cancelled) {
           await db.closeAsync();
@@ -124,7 +132,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
         }
         dbRef.current = db;
 
-        const [nextMarkers, nextImages] = await Promise.all([getMarkers(db), getAllImages(db)]);
+        const { markers: nextMarkers, images: nextImages } = await loadAll(db);
         if (cancelled) {
           return;
         }

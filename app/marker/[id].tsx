@@ -1,38 +1,25 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 
 import ImageList from '@/components/ImageList';
 import { Colors } from '@/constants/Colors';
 import { useDatabase } from '@/contexts/DatabaseContext';
-import type { MarkerImage } from '@/types';
+import { getErrorMessage } from '@/utils';
+import type { MarkerDetailsParams, MarkerImage } from '@/types';
 
 export default function MarkerDetailsScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<MarkerDetailsParams>();
   const { markers, images, addImage, deleteImage, deleteMarker, isLoading } = useDatabase();
   const [isPicking, setIsPicking] = useState(false);
 
-  const markerId = useMemo(() => {
-    const parsed = Number(params.id);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  }, [params.id]);
-
-  const marker = useMemo(
-    () => (markerId === null ? undefined : markers.find((item) => item.id === markerId)),
-    [markers, markerId],
-  );
-
-  const markerImages = useMemo(
-    () => (markerId === null ? [] : images.filter((image) => image.markerId === markerId)),
-    [images, markerId],
-  );
+  const markerId = Number(params.id);
+  const marker = markers.find((item) => item.id === markerId);
+  const markerImages = images.filter((image) => image.markerId === markerId);
 
   const handleAddImage = useCallback(async () => {
-    if (markerId === null) {
-      return;
-    }
     setIsPicking(true);
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -61,10 +48,7 @@ export default function MarkerDetailsScreen() {
 
       await addImage(markerId, asset.uri);
     } catch (e) {
-      Alert.alert(
-        'Не удалось выбрать изображение',
-        e instanceof Error ? e.message : 'Произошла неизвестная ошибка.',
-      );
+      Alert.alert('Не удалось выбрать изображение', getErrorMessage(e));
     } finally {
       setIsPicking(false);
     }
@@ -79,10 +63,7 @@ export default function MarkerDetailsScreen() {
           style: 'destructive',
           onPress: () => {
             deleteImage(image.id).catch((e) =>
-              Alert.alert(
-                'Не удалось удалить изображение',
-                e instanceof Error ? e.message : 'Произошла неизвестная ошибка.',
-              ),
+              Alert.alert('Не удалось удалить изображение', getErrorMessage(e)),
             );
           },
         },
@@ -92,9 +73,6 @@ export default function MarkerDetailsScreen() {
   );
 
   const handleDeleteMarker = useCallback(() => {
-    if (markerId === null) {
-      return;
-    }
     Alert.alert('Удалить метку?', 'Метка и все её изображения будут удалены.', [
       { text: 'Отмена', style: 'cancel' },
       {
@@ -102,26 +80,30 @@ export default function MarkerDetailsScreen() {
         style: 'destructive',
         onPress: () => {
           deleteMarker(markerId)
-            .then(() => router.back())
-            .catch((e) =>
-              Alert.alert(
-                'Не удалось удалить метку',
-                e instanceof Error ? e.message : 'Произошла неизвестная ошибка.',
-              ),
-            );
+            .then(() => router.dismissTo('/'))
+            .catch((e) => Alert.alert('Не удалось удалить метку', getErrorMessage(e)));
         },
       },
     ]);
   }, [deleteMarker, markerId, router]);
 
-  if (markerId === null || !marker) {
+  // База ещё открывается — показываем загрузку, а не «метка не найдена».
+  if (isLoading && markers.length === 0) {
     return (
-      <View style={styles.notFound}>
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={Colors.accent} />
+      </View>
+    );
+  }
+
+  if (!marker) {
+    return (
+      <View style={styles.center}>
         <Text style={styles.notFoundTitle}>Метка не найдена</Text>
         <Text style={styles.notFoundText}>
-          Метка с идентификатором «{String(params.id ?? '')}» не существует или была удалена.
+          Метка с идентификатором «{params.id ?? ''}» не существует или была удалена.
         </Text>
-        <Text style={styles.link} onPress={() => router.back()}>
+        <Text style={styles.link} onPress={() => router.dismissTo('/')}>
           Вернуться к карте
         </Text>
       </View>
@@ -180,7 +162,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 12,
-    color: Colors.light.icon,
+    color: Colors.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
   },
@@ -201,7 +183,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 12,
   },
-  notFound: {
+  center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -214,7 +196,7 @@ const styles = StyleSheet.create({
   },
   notFoundText: {
     fontSize: 14,
-    color: Colors.light.icon,
+    color: Colors.textMuted,
     textAlign: 'center',
   },
   link: {

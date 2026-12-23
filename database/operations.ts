@@ -26,7 +26,8 @@ type MarkerImageRow = {
  * параметрами, поэтому инъекции невозможны.
  */
 
-const log = (message: string, payload?: unknown) => {
+/** Логирование операций с базой — только в режиме разработки. */
+export const log = (message: string, payload?: unknown) => {
   if (__DEV__) {
     console.log(`[db] ${message}`, payload ?? '');
   }
@@ -62,15 +63,6 @@ export async function getMarkers(db: SQLiteDatabase): Promise<Marker[]> {
     `SELECT id, latitude, longitude, created_at FROM ${TABLES.markers} ORDER BY id DESC`,
   );
   return rows.map(mapMarker);
-}
-
-/** Возвращает один маркер по id или `null`. */
-export async function getMarkerById(db: SQLiteDatabase, id: number): Promise<Marker | null> {
-  const row = await db.getFirstAsync<MarkerRow>(
-    `SELECT id, latitude, longitude, created_at FROM ${TABLES.markers} WHERE id = ?`,
-    id,
-  );
-  return row ? mapMarker(row) : null;
 }
 
 /** Создаёт маркер и возвращает его id. */

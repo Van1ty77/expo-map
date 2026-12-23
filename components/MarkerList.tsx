@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   emptyText: {
-    color: Colors.light.icon,
+    color: Colors.textMuted,
     fontSize: 13,
     textAlign: 'center',
   },
@@ -103,11 +103,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     fontWeight: '600',
-    color: Colors.light.text,
+    color: Colors.text,
   },
   coordinates: {
     fontSize: 12,
-    color: Colors.light.icon,
+    color: Colors.textMuted,
   },
   deleteButton: {
     paddingHorizontal: 6,

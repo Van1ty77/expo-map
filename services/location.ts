@@ -3,8 +3,8 @@ import * as Location from 'expo-location';
 /**
  * Сервис геолокации.
  *
- * Содержит только «чистые» функции и обёртки над `expo-location`,
- * чтобы экраны и хуки не работали с нативным API напрямую.
+ * Тонкая обёртка над `expo-location`: экраны и хуки не работают
+ * с нативным API напрямую.
  */
 
 /** Параметры отслеживания местоположения. */
@@ -33,7 +33,7 @@ export const LOCATION_CONFIG: LocationConfig = {
 };
 
 /** Средний радиус Земли в метрах — используется в формуле Хаверсина. */
-export const EARTH_RADIUS_METERS = 6_371_000;
+const EARTH_RADIUS_METERS = 6_371_000;
 
 /**
  * Запрашивает разрешение на доступ к местоположению.
@@ -55,14 +55,8 @@ export async function requestLocationPermissions(): Promise<void> {
  */
 export async function startLocationUpdates(
   onLocation: (location: Location.LocationObject) => void,
-  config: LocationConfig = LOCATION_CONFIG,
 ): Promise<Location.LocationSubscription> {
-  return Location.watchPositionAsync(config, onLocation);
-}
-
-/** Однократно запрашивает текущую позицию. */
-export async function getCurrentLocation(): Promise<Location.LocationObject> {
-  return Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  return Location.watchPositionAsync(LOCATION_CONFIG, onLocation);
 }
 
 /**

@@ -1,14 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as Location from 'expo-location';
 
-import { requestLocationPermissions, startLocationUpdates } from '@/services/location';
-
-export interface UseUserLocationResult {
-  /** Последняя известная позиция пользователя. */
-  location: Location.LocationObject | null;
-  /** Текст последней ошибки (или `null`). */
-  errorMsg: string | null;
-}
+import {
+  requestLocationPermissions,
+  startLocationUpdates,
+  type LocationState,
+} from '@/services/location';
 
 /**
  * Отслеживает местоположение пользователя, пока компонент смонтирован.
@@ -16,22 +13,18 @@ export interface UseUserLocationResult {
  * Подписка снимается при размонтировании — иначе GPS-сенсор продолжал бы
  * работать в фоне и разряжать батарею.
  */
-export function useUserLocation(enabled = true): UseUserLocationResult {
+export function useUserLocation(): LocationState {
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
     let cancelled = false;
+    let subscription: Location.LocationSubscription | null = null;
 
     const setup = async () => {
       try {
         await requestLocationPermissions();
-        const subscription = await startLocationUpdates((nextLocation) => {
+        const activeSubscription = await startLocationUpdates((nextLocation) => {
           if (!cancelled) {
             setLocation(nextLocation);
             setErrorMsg(null);
@@ -39,10 +32,10 @@ export function useUserLocation(enabled = true): UseUserLocationResult {
         });
 
         if (cancelled) {
-          subscription.remove();
+          activeSubscription.remove();
           return;
         }
-        subscriptionRef.current = subscription;
+        subscription = activeSubscription;
       } catch (e) {
         if (!cancelled) {
           setErrorMsg(
@@ -58,10 +51,9 @@ export function useUserLocation(enabled = true): UseUserLocationResult {
 
     return () => {
       cancelled = true;
-      subscriptionRef.current?.remove();
-      subscriptionRef.current = null;
+      subscription?.remove();
     };
-  }, [enabled]);
+  }, []);
 
   return { location, errorMsg };
 }

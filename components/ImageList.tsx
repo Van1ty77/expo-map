@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   emptyText: {
-    color: Colors.light.icon,
+    color: Colors.textMuted,
     fontSize: 14,
   },
   content: {

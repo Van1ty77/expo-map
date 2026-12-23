@@ -3,14 +3,12 @@ import { CREATE_TABLES_SQL } from '../schema';
 /**
  * Миграция №1 — начальная схема.
  *
- * Первой командой включается `foreign_keys`, чтобы работал
- * `ON DELETE CASCADE` для изображений маркера.
+ * `PRAGMA foreign_keys = ON` здесь не нужен: pragma не действует внутри
+ * транзакции, поэтому внешние ключи включаются в контексте сразу после
+ * открытия базы (см. `contexts/DatabaseContext.tsx`).
  */
-export const migration001 = {
+export const migration1 = {
   version: 1,
   name: '001_init',
-  statements: `
-    PRAGMA foreign_keys = ON;
-    ${CREATE_TABLES_SQL}
-  `,
+  statements: CREATE_TABLES_SQL,
 };

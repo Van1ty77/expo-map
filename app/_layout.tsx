@@ -9,7 +9,6 @@ export default function RootLayout() {
       <Stack>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="marker/[id]" options={{ title: 'Метка' }} />
-        <Stack.Screen name="+not-found" options={{ title: 'Страница не найдена' }} />
       </Stack>
       <StatusBar style="auto" />
     </DatabaseProvider>

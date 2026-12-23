@@ -9,6 +9,7 @@ import { Colors } from '@/constants/Colors';
 import { useDatabase } from '@/contexts/DatabaseContext';
 import { useUserLocation } from '@/hooks/useUserLocation';
 import { checkProximity, requestNotificationPermissions } from '@/services/notifications';
+import { getErrorMessage } from '@/utils';
 import type { LatLng, Marker } from '@/types';
 
 const DEFAULT_REGION = {
@@ -20,27 +21,45 @@ const DEFAULT_REGION = {
 
 const PANEL_HEIGHT = 96;
 
+/** Текст подсказки над картой. */
+function getHintText(
+  isLoading: boolean,
+  hasLocation: boolean,
+  notificationsEnabled: boolean | null,
+): string {
+  if (isLoading) {
+    return 'Сохранение…';
+  }
+  if (notificationsEnabled === false) {
+    return 'Уведомления отключены — разрешите их в настройках';
+  }
+  if (!hasLocation) {
+    return 'Определяем местоположение…';
+  }
+  return 'Долгое нажатие по карте создаёт метку';
+}
+
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { markers, addMarker, deleteMarker, isLoading, error, clearError } = useDatabase();
   const { location, errorMsg: locationError } = useUserLocation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean | null>(null);
 
   // Разрешение на уведомления запрашивается один раз при запуске экрана.
   useEffect(() => {
-    requestNotificationPermissions().catch((e) => {
-      if (__DEV__) {
-        console.log('[notifications] не удалось запросить разрешение', e);
-      }
-    });
+    requestNotificationPermissions()
+      .then(setNotificationsEnabled)
+      .catch((e) => {
+        if (__DEV__) {
+          console.log('[notifications] не удалось запросить разрешение', e);
+        }
+      });
   }, []);
 
   // Каждый новый отсчёт координат — повод проверить близость к меткам.
   useEffect(() => {
-    if (!location || markers.length === 0) {
-      return;
-    }
     checkProximity(location, markers).catch((e) => {
       if (__DEV__) {
         console.log('[notifications] ошибка проверки близости', e);
@@ -48,48 +67,35 @@ export default function MapScreen() {
     });
   }, [location, markers]);
 
+  const openMarker = useCallback(
+    (id: number) => {
+      try {
+        router.push(`/marker/${id}`);
+      } catch (e) {
+        Alert.alert('Ошибка навигации', getErrorMessage(e, 'Не удалось открыть экран метки.'));
+      }
+    },
+    [router],
+  );
+
   const handleLongPress = useCallback(
     async (coordinate: LatLng) => {
       try {
         const id = await addMarker(coordinate.latitude, coordinate.longitude);
         setSelectedId(id);
       } catch (e) {
-        Alert.alert(
-          'Не удалось создать метку',
-          e instanceof Error ? e.message : 'Произошла неизвестная ошибка.',
-        );
+        Alert.alert('Не удалось создать метку', getErrorMessage(e));
       }
     },
     [addMarker],
   );
 
-  const handleMarkerPress = useCallback(
-    (id: number) => {
-      try {
-        router.push(`/marker/${id}`);
-      } catch (e) {
-        Alert.alert(
-          'Ошибка навигации',
-          e instanceof Error ? e.message : 'Не удалось открыть экран метки.',
-        );
-      }
-    },
-    [router],
-  );
-
   const handleSelectFromList = useCallback(
     (marker: Marker) => {
       setSelectedId(marker.id);
-      try {
-        router.push(`/marker/${marker.id}`);
-      } catch (e) {
-        Alert.alert(
-          'Ошибка навигации',
-          e instanceof Error ? e.message : 'Не удалось открыть экран метки.',
-        );
-      }
+      openMarker(marker.id);
     },
-    [router],
+    [openMarker],
   );
 
   const handleDelete = useCallback(
@@ -101,10 +107,7 @@ export default function MapScreen() {
           style: 'destructive',
           onPress: () => {
             deleteMarker(marker.id).catch((e) =>
-              Alert.alert(
-                'Не удалось удалить метку',
-                e instanceof Error ? e.message : 'Произошла неизвестная ошибка.',
-              ),
+              Alert.alert('Не удалось удалить метку', getErrorMessage(e)),
             );
           },
         },
@@ -117,48 +120,34 @@ export default function MapScreen() {
     ? { latitude: location.coords.latitude, longitude: location.coords.longitude }
     : null;
 
+  const errorMessage = locationError ?? error?.message ?? null;
+
   return (
     <View style={styles.container}>
-      <View style={styles.mapFill}>
-        <Map
-          markers={markers}
-          userLocation={userLocation}
-          initialRegion={DEFAULT_REGION}
-          onMapLongPress={handleLongPress}
-          onMarkerPress={handleMarkerPress}
-        />
-      </View>
+      <Map
+        markers={markers}
+        userLocation={userLocation}
+        initialRegion={DEFAULT_REGION}
+        onMapLongPress={handleLongPress}
+        onMarkerPress={openMarker}
+      />
 
       <View style={[styles.hint, { top: insets.top + 12 }]} pointerEvents="none">
         <Text style={styles.hintText}>
-          {isLoading
-            ? 'Сохранение…'
-            : location
-              ? 'Долгое нажатие по карте создаёт метку'
-              : 'Определяем местоположение…'}
+          {getHintText(isLoading, location !== null, notificationsEnabled)}
         </Text>
       </View>
 
-      {locationError ? (
+      {errorMessage ? (
         <View style={[styles.errorBanner, { bottom: PANEL_HEIGHT + 12 }]}>
           <Text style={styles.errorText} numberOfLines={2}>
-            {locationError}
+            {errorMessage}
           </Text>
-        </View>
-      ) : null}
-
-      {error ? (
-        <View
-          style={[
-            styles.errorBanner,
-            { bottom: PANEL_HEIGHT + (locationError ? 64 : 12) },
-          ]}>
-          <Text style={styles.errorText} numberOfLines={2}>
-            {error.message}
-          </Text>
-          <Text style={styles.errorClose} onPress={clearError}>
-            ✕
-          </Text>
+          {error ? (
+            <Text style={styles.errorClose} onPress={clearError}>
+              ✕
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -178,13 +167,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surfaceVariant,
-  },
-  mapFill: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
   },
   hint: {
     position: 'absolute',
