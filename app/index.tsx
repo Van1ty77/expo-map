@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Map from '@/components/Map';
@@ -18,6 +19,9 @@ const DEFAULT_REGION = {
   latitudeDelta: 0.05,
   longitudeDelta: 0.05,
 };
+
+/** Версия приложения — показывается вверху экрана, чтобы видеть, какой код запущен. */
+const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 /** Текст подсказки над картой. */
 function getHintText(
@@ -150,6 +154,7 @@ export default function MapScreen() {
         <Text style={styles.hintText}>
           {getHintText(isLoading, location !== null, locationError !== null, notificationsEnabled)}
         </Text>
+        <Text style={styles.versionText}>v{APP_VERSION}</Text>
       </View>
 
       {errorMessage ? (
@@ -193,15 +198,24 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: Colors.overlay,
   },
   hintText: {
+    flex: 1,
     color: '#fff',
     fontSize: 13,
     textAlign: 'center',
+  },
+  versionText: {
+    color: '#ffffff',
+    fontSize: 11,
+    opacity: 0.7,
   },
   errorBanner: {
     position: 'absolute',
