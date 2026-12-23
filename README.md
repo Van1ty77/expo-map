@@ -104,6 +104,8 @@ services/
   notifications.ts       показ и отмена уведомлений
 types.ts                 типы Marker, MarkerImage и параметров маршрута
 utils.ts                 мелкие общие функции
+assets/images/
+  user-location.png      значок метки «Вы здесь»
 ```
 
 ## База данных
@@ -131,6 +133,9 @@ CREATE INDEX IF NOT EXISTS idx_marker_images_marker_id ON marker_images (marker_
 ```
 
 - `color` — цвет метки на карте, добавлен миграцией `002_add_marker_color`.
+  В палитру цветов **не входит** цвет метки «Вы здесь» — так они не путаются.
+  Миграция `003_repaint_legacy_markers` перекрашивает метки, созданные старым
+  общим цветом.
 - Удаление метки удаляет и её фотографии — это делает `ON DELETE CASCADE`.
   Внешние ключи включаются сразу после открытия базы (`PRAGMA foreign_keys = ON`),
   иначе SQLite их игнорирует.

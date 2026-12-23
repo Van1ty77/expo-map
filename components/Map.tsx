@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker as MapMarker, type LongPressEvent, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors } from '@/constants/Colors';
 import type { LatLng, Marker as MarkerModel } from '@/types';
+
+const UserLocationIcon = require('@/assets/images/user-location.png');
 
 type Props = {
   /** Все сохранённые маркеры. */
@@ -111,12 +113,11 @@ export default function Map({
         ))}
 
         {userLocation ? (
-          <MapMarker
-            coordinate={userLocation}
-            title="Вы здесь"
-            pinColor={Colors.accent}
-            zIndex={999}
-          />
+          <MapMarker coordinate={userLocation} title="Вы здесь" zIndex={999}>
+            <View style={styles.userMarker}>
+              <Image source={UserLocationIcon} style={styles.userMarkerIcon} />
+            </View>
+          </MapMarker>
         ) : null}
       </MapView>
 
@@ -216,5 +217,21 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: Colors.accent,
+  },
+  // Метка «Вы здесь»: заметно больше обычных меток и со своим значком.
+  userMarker: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 5,
+  },
+  userMarkerIcon: {
+    width: 44,
+    height: 44,
   },
 });
