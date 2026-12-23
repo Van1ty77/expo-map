@@ -30,7 +30,20 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Приложение «Карта меток» использует ваше местоположение, чтобы показать, где вы находитесь, и предупредить о приближении к сохранённым меткам."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#2f78ef"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

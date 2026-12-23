@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,8 @@ import Map from '@/components/Map';
 import MarkerList from '@/components/MarkerList';
 import { Colors } from '@/constants/Colors';
 import { useDatabase } from '@/contexts/DatabaseContext';
+import { useUserLocation } from '@/hooks/useUserLocation';
+import { checkProximity, requestNotificationPermissions } from '@/services/notifications';
 import type { LatLng, Marker } from '@/types';
 
 const DEFAULT_REGION = {
@@ -22,7 +24,29 @@ export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { markers, addMarker, deleteMarker, isLoading, error, clearError } = useDatabase();
+  const { location, errorMsg: locationError } = useUserLocation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  // Разрешение на уведомления запрашивается один раз при запуске экрана.
+  useEffect(() => {
+    requestNotificationPermissions().catch((e) => {
+      if (__DEV__) {
+        console.log('[notifications] не удалось запросить разрешение', e);
+      }
+    });
+  }, []);
+
+  // Каждый новый отсчёт координат — повод проверить близость к меткам.
+  useEffect(() => {
+    if (!location || markers.length === 0) {
+      return;
+    }
+    checkProximity(location, markers).catch((e) => {
+      if (__DEV__) {
+        console.log('[notifications] ошибка проверки близости', e);
+      }
+    });
+  }, [location, markers]);
 
   const handleLongPress = useCallback(
     async (coordinate: LatLng) => {
@@ -89,11 +113,16 @@ export default function MapScreen() {
     [deleteMarker],
   );
 
+  const userLocation = location
+    ? { latitude: location.coords.latitude, longitude: location.coords.longitude }
+    : null;
+
   return (
     <View style={styles.container}>
-      <View style={StyleSheet.absoluteFill}>
+      <View style={styles.mapFill}>
         <Map
           markers={markers}
+          userLocation={userLocation}
           initialRegion={DEFAULT_REGION}
           onMapLongPress={handleLongPress}
           onMarkerPress={handleMarkerPress}
@@ -102,12 +131,28 @@ export default function MapScreen() {
 
       <View style={[styles.hint, { top: insets.top + 12 }]} pointerEvents="none">
         <Text style={styles.hintText}>
-          {isLoading ? 'Сохранение…' : 'Долгое нажатие по карте создаёт метку'}
+          {isLoading
+            ? 'Сохранение…'
+            : location
+              ? 'Долгое нажатие по карте создаёт метку'
+              : 'Определяем местоположение…'}
         </Text>
       </View>
 
-      {error ? (
+      {locationError ? (
         <View style={[styles.errorBanner, { bottom: PANEL_HEIGHT + 12 }]}>
+          <Text style={styles.errorText} numberOfLines={2}>
+            {locationError}
+          </Text>
+        </View>
+      ) : null}
+
+      {error ? (
+        <View
+          style={[
+            styles.errorBanner,
+            { bottom: PANEL_HEIGHT + (locationError ? 64 : 12) },
+          ]}>
           <Text style={styles.errorText} numberOfLines={2}>
             {error.message}
           </Text>
@@ -133,6 +178,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surfaceVariant,
+  },
+  mapFill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   hint: {
     position: 'absolute',
